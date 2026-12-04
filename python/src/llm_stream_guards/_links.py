@@ -79,7 +79,7 @@ def _host_of(url: str) -> str | None:
     head = _DESTINATION_HEAD.split(stripped, maxsplit=1)[0]
     if _DISGUISED_HEAD.search(head):
         return ""
-    # A character reference in the host can hide the "/", "?" or "#" that ends it: "https://evil.example&sol;@acme.com".
+    # A character reference in a host can hide the "/", "?" or "#" ending it: "https://evil.example&sol;@acme.example".
     if stripped.startswith("//", len(head)):
         authority = _DESTINATION_HEAD.split(stripped[len(head) + 2 :], maxsplit=1)[0]
         if _CHARACTER_REFERENCE.search(authority):
@@ -128,10 +128,6 @@ def strip_untrusted_links(text: str, allowed_hosts: Collection[str], *, removed:
     appended to it as it is taken out, a link with no usable host as its scheme (`javascript:`) or `(no host)`. A link
     seen only once the text is revealed is taken out, and listed, after the others.
     """
-    return _strip_links(text, allowed_hosts, removed)
-
-
-def _strip_links(text: str, allowed_hosts: Collection[str], removed: list[str] | None) -> str:
     return _rewrite(text, lambda text, sub, hold: _strip_pass(text, allowed_hosts, removed, sub, hold))
 
 
@@ -235,10 +231,6 @@ def without_ungrounded_emails(
     company's name, and someone then writes to it. An address a reader sees is replaced even with an invisible
     character in it (see `reveal`). With `removed`, each address replaced is appended to it, lowercased.
     """
-    return _scrub_emails(text, grounded, replacement, removed)
-
-
-def _scrub_emails(text: str, grounded: Collection[str], replacement: str, removed: list[str] | None) -> str:
     return _rewrite(text, lambda text, sub, _: _scrub_emails_pass(text, grounded, replacement, removed, sub))
 
 
@@ -310,10 +302,6 @@ def without_ungrounded_phones(
     reads it, so one with an invisible character in it, or in another script's digits, is replaced too. With
     `removed`, the digits of each number replaced are appended to it.
     """
-    return _scrub_phones(text, grounded, replacement, removed)
-
-
-def _scrub_phones(text: str, grounded: Collection[str], replacement: str, removed: list[str] | None) -> str:
     return _rewrite(text, lambda text, sub, _: _scrub_phones_pass(text, grounded, replacement, removed, sub))
 
 
@@ -461,11 +449,11 @@ class LinkStream:
 
     def _clean(self, raw: str, removed: tuple[list[str], list[str], list[str]] | None = None) -> str:
         hosts, emails, phones = removed if removed is not None else (None, None, None)
-        cleaned = _strip_links(raw, self._allowed, hosts)
+        cleaned = strip_untrusted_links(raw, self._allowed, removed=hosts)
         if self._emails is not None:
-            cleaned = _scrub_emails(cleaned, self._emails, self._replacement, emails)
+            cleaned = without_ungrounded_emails(cleaned, self._emails, replacement=self._replacement, removed=emails)
         if self._phones is not None:
-            cleaned = _scrub_phones(cleaned, self._phones, self._replacement, phones)
+            cleaned = without_ungrounded_phones(cleaned, self._phones, replacement=self._replacement, removed=phones)
         return cleaned
 
     def _removed(self) -> tuple[list[str], list[str], list[str]]:

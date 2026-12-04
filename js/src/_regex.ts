@@ -216,13 +216,11 @@ export function toFloat(text: string): number {
 export function formatNumber(value: number): string {
   if (Number.isInteger(value)) return BigInt(value).toString();
   if (value === Number.POSITIVE_INFINITY) return "inf";
-  const magnitude = Math.abs(value);
   // Every float from 2**53 up is a whole number, so only a small one is written with an exponent.
-  if (magnitude !== 0 && magnitude < 1e-4) {
+  if (Math.abs(value) < 1e-4) {
     // Python writes a two-digit exponent at least: 1e-05, not 1e-5.
-    const [mantissa, exponent] = value.toExponential().split("e") as [string, string];
-    const sign = exponent.startsWith("-") ? "-" : "+";
-    return `${mantissa}e${sign}${exponent.replace(/^[-+]/, "").padStart(2, "0")}`;
+    const [mantissa, exponent] = value.toExponential().split("e-") as [string, string];
+    return `${mantissa}e-${exponent.padStart(2, "0")}`;
   }
   return String(value);
 }

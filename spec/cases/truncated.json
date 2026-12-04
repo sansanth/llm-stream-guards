@@ -3,12 +3,12 @@
     "stream": {
       "link": {
         "allowed_hosts": [
-          "xminds.com"
+          "acme.example"
         ]
       }
     },
     "deltas": [
-      "See https://xminds.com/serv"
+      "See https://acme.example/serv"
     ],
     "truncated": true,
     "shown": [
@@ -27,18 +27,18 @@
     "stream": {
       "link": {
         "allowed_hosts": [
-          "xminds.com"
+          "acme.example"
         ]
       }
     },
     "deltas": [
-      "See https://xminds.com/serv"
+      "See https://acme.example/serv"
     ],
     "shown": [
       "See",
-      " https://xminds.com/serv"
+      " https://acme.example/serv"
     ],
-    "text": "See https://xminds.com/serv",
+    "text": "See https://acme.example/serv",
     "blocked": null,
     "removed": {
       "hosts": [],
@@ -331,7 +331,7 @@
         {
           "link": {
             "allowed_hosts": [
-              "xminds.com"
+              "acme.example"
             ]
           }
         },
@@ -343,7 +343,7 @@
       ]
     },
     "deltas": [
-      "See https://xminds.com/serv"
+      "See https://acme.example/serv"
     ],
     "truncated": true,
     "shown": [

@@ -79,7 +79,6 @@ class TagStream:
                 if self._max_chars is not None and (self._inside > self._max_chars or (final and not truncated)):
                     raise self._unclosed()
                 self._pending = prefix
-                i = len(buf)
                 break
             char = buf[i]
             if self._skip_blanks and char.isspace():
@@ -98,10 +97,8 @@ class TagStream:
                     continue
                 if not final and any(tag.startswith(rest.lower()) for tag in self._openers):
                     self._pending = rest
-                    i = len(buf)
                     break
                 if final and truncated and any(tag.startswith(rest.lower()) for tag in self._openers):
-                    i = len(buf)
                     break
             out.append(char)
             i += 1

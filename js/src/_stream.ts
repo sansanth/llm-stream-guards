@@ -44,10 +44,6 @@ export class Blocked extends Error {
   }
 }
 
-/**
- * What every streaming guard does: `feed` takes the next piece of the reply and returns what may be shown now,
- * `finish` returns what was held back once the reply has ended, and either may throw `Blocked`.
- */
 export interface FinishOptions {
   /**
    * The reply was cut off, at the token limit or a deadline: whatever is still held is dropped, not released, since it
@@ -56,6 +52,10 @@ export interface FinishOptions {
   truncated?: boolean;
 }
 
+/**
+ * What every streaming guard does: `feed` takes the next piece of the reply and returns what may be shown now,
+ * `finish` returns what was held back once the reply has ended, and either may throw `Blocked`.
+ */
 export interface StreamGuard {
   feed(delta: string): string;
   finish(options?: FinishOptions): string;

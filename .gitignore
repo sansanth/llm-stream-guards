@@ -10,5 +10,4 @@ htmlcov/
 .ruff_cache/
 .mypy_cache/
 node_modules/
-dist/
 coverage/

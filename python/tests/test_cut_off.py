@@ -56,14 +56,14 @@ def test_a_cut_off_chain_drops_everything_it_still_held() -> None:
     chain = Chain(
         TagStream(["think"]),
         CitationStream(2),
-        LinkStream({"xminds.com"}),
+        LinkStream({"acme.example"}),
         CodeStream(),
         LeakStream(LeakGuard({"p": "one two three four five six"}, words=4)),
     )
-    shown = run(chain, ["<think>x</think>Read [1] at https://xminds.com/serv"], truncated=True)
+    shown = run(chain, ["<think>x</think>Read [1] at https://acme.example/serv"], truncated=True)
     assert shown == "Read at" and chain.text == "Read at"
-    whole = Chain(CitationStream(2), LinkStream({"xminds.com"}))
-    assert run(whole, ["Read [1] at https://xminds.com/serv"]) == "Read at https://xminds.com/serv"
+    whole = Chain(CitationStream(2), LinkStream({"acme.example"}))
+    assert run(whole, ["Read [1] at https://acme.example/serv"]) == "Read at https://acme.example/serv"
 
 
 def test_tidy_cut_off_leaves_a_whole_reply_alone() -> None:
