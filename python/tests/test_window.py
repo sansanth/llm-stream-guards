@@ -160,7 +160,7 @@ def test_a_whole_chain_takes_time_in_proportion_to_the_length_of_the_reply() -> 
 def test_numbers_and_code_with_long_runs_are_matched_in_linear_time() -> None:
     started = time.perf_counter()
     for text in ("1," * 5000, "1" * 5000, "1,,2,," * 2000, "12,,45,,,78 " * 1500):
-        assert unsupported_amounts(text, set()) == [] or True
+        unsupported_amounts(text, set())
         numbers_in(text)
     assert not contains_code_deliverable("\n" * 20_000)
     assert not contains_code_deliverable(" \n" * 10_000)

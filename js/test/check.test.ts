@@ -127,6 +127,45 @@ describe("CheckStream", () => {
     expect(() => stream.feed("Also we have 500 clients.")).toThrow("figure: ours");
     expect(new AmountStream(grounded)).toBeInstanceOf(CheckStream);
   });
+
+  test("a check may return nothing or one string", () => {
+    const quiet = new CheckStream(() => undefined);
+    expect(quiet.feed("fine")).toBe("fine");
+    expect(quiet.finish()).toBe("");
+    expect(new CheckStream(() => null).feed("x")).toBe("x");
+    let blocked: unknown;
+    try {
+      new CheckStream(() => "oops", { reason: "x" }).feed("a");
+    } catch (error) {
+      blocked = error;
+    }
+    expect((blocked as Blocked).found).toEqual(["oops"]);
+  });
+
+  test("a hold that finds nothing or overshoots is clamped", () => {
+    const stream = new CheckStream(() => [], { hold: (text) => text.lastIndexOf("<") });
+    expect(stream.feed("no tag here")).toBe("no tag here");
+    expect(stream.feed(" and <b")).toBe(" and ");
+    expect(stream.finish()).toBe("<b");
+    const over = new CheckStream(() => [], { hold: (text) => text.length + 50 });
+    expect(over.feed("abc")).toBe("abc");
+    expect(over.feed("def")).toBe("def");
+    expect(over.finish()).toBe("");
+    expect(over.text).toBe("abcdef");
+  });
+
+  test("a check that returns an empty string found nothing", () => {
+    const stream = new CheckStream(() => "");
+    expect(stream.feed("fine")).toBe("fine");
+    expect(stream.finish()).toBe("");
+  });
+
+  test("a hold that returns undefined, or something that is not a number, holds nothing", () => {
+    const none = new CheckStream(() => [], { hold: () => undefined });
+    expect(none.feed("abc")).toBe("abc");
+    expect(new CheckStream(() => [], { hold: () => Number.NaN }).feed("abc")).toBe("abc");
+    expect(new CheckStream(() => {}, { hold: () => {} }).feed("abc")).toBe("abc");
+  });
 });
 
 describe("notFigures", () => {
@@ -150,6 +189,42 @@ describe("notFigures", () => {
     const none = ENGLISH.with({ notFigures: [] });
     expect(unsupportedAmounts("Your 401k provider costs $5.", [], { locale: none }).sort()).toEqual(["$5", "401k"]);
   });
+
+  test.each(["the fee is 401k dollars", "the fee is 401k USD", "the fee is 401k to 500k", "fee $1 457 plan"])(
+    "a plan name that a currency or a range makes part of a figure is one: %s",
+    (fee) => {
+      expect(unsupportedAmounts(fee, []).length).toBeGreaterThan(0);
+    },
+  );
+
+  test("a plan name beside other plan names or a plan is still not a figure", () => {
+    for (const text of [
+      "the fee is 401k and 403b plans",
+      "your 401k to a 457 plan changes the fee",
+      "A 2024 457(b) plan",
+    ]) {
+      expect(unsupportedAmounts(text, [])).toEqual([]);
+    }
+    expect(unsupportedAmounts("fee $1 457 plan", [])).toEqual(["$1 457"]);
+    expect(numbersIn("$1 457 plan").has("1457")).toBe(true);
+  });
+
+  test("a plan name is held until what follows it says whether it is a price", () => {
+    const stream = new AmountStream([]);
+    expect(stream.feed("Your 401k")).toBe("Your ");
+    expect(() => stream.feed(" dollars a year")).toThrow("amount: 401k dollars");
+    expect(stream.text).toBe("Your ");
+    const quiet = new AmountStream([]);
+    const shown = ["Ask your 401k", " provider about what happens next, then call."].map((piece) => quiet.feed(piece));
+    expect(shown.join("")).toBe("Ask your 401k provider about what happens next, then call.");
+    expect(quiet.finish()).toBe("");
+  });
+
+  test("a number before a plan name is not its thousands unless a currency leads it", () => {
+    expect(unsupportedAmounts("Pay 12 401k plans, the fee is 5 USD.", [])).toEqual(["5 USD"]);
+    expect(unsupportedAmounts("The fee is $12 401k plans.", [])).toEqual(["$12 401k", "401k"]);
+    expect(unsupportedAmounts("fee $1 457 plan", [])).toEqual(["$1 457"]);
+  });
 });
 
 describe("LeakGuard short", () => {
@@ -168,6 +243,14 @@ describe("LeakGuard short", () => {
 
   test("short is error or skip", () => {
     expect(() => new LeakGuard({ a: PRICING }, { short: "ignore" as "skip" })).toThrow(/short must be/);
+  });
+
+  test("a guard says which texts it skipped", () => {
+    const pricing =
+      "Internal pricing: the pilot costs forty thousand dollars, fixed for six weeks, two engineers included.";
+    const guard = new LeakGuard({ note: "a short note", pricing, empty: "" }, { short: "skip" });
+    expect(guard.skipped).toEqual(["note", "empty"]);
+    expect(new LeakGuard({ pricing }).skipped).toEqual([]);
   });
 });
 
@@ -209,61 +292,6 @@ describe("what a LinkStream took out", () => {
     expect(stream.removedHosts).toEqual(["one.example", "two.example"]);
     expect(stream.removedEmails).toEqual(["hello@fabrikam.example"]);
   });
-});
-
-describe("review fixes", () => {
-  test.each(["the fee is 401k dollars", "the fee is 401k USD", "the fee is 401k to 500k", "fee $1 457 plan"])(
-    "a plan name that a currency or a range makes part of a figure is one: %s",
-    (fee) => {
-      expect(unsupportedAmounts(fee, []).length).toBeGreaterThan(0);
-    },
-  );
-
-  test("a plan name beside other plan names or a plan is still not a figure", () => {
-    for (const text of [
-      "the fee is 401k and 403b plans",
-      "your 401k to a 457 plan changes the fee",
-      "A 2024 457(b) plan",
-    ]) {
-      expect(unsupportedAmounts(text, [])).toEqual([]);
-    }
-    expect(unsupportedAmounts("fee $1 457 plan", [])).toEqual(["$1 457"]);
-    expect(numbersIn("$1 457 plan").has("1457")).toBe(true);
-  });
-
-  test("a check may return nothing or one string", () => {
-    const quiet = new CheckStream(() => undefined);
-    expect(quiet.feed("fine")).toBe("fine");
-    expect(quiet.finish()).toBe("");
-    expect(new CheckStream(() => null).feed("x")).toBe("x");
-    let blocked: unknown;
-    try {
-      new CheckStream(() => "oops", { reason: "x" }).feed("a");
-    } catch (error) {
-      blocked = error;
-    }
-    expect((blocked as Blocked).found).toEqual(["oops"]);
-  });
-
-  test("a hold that finds nothing or overshoots is clamped", () => {
-    const stream = new CheckStream(() => [], { hold: (text) => text.lastIndexOf("<") });
-    expect(stream.feed("no tag here")).toBe("no tag here");
-    expect(stream.feed(" and <b")).toBe(" and ");
-    expect(stream.finish()).toBe("<b");
-    const over = new CheckStream(() => [], { hold: (text) => text.length + 50 });
-    expect(over.feed("abc")).toBe("abc");
-    expect(over.feed("def")).toBe("def");
-    expect(over.finish()).toBe("");
-    expect(over.text).toBe("abcdef");
-  });
-
-  test("a guard says which texts it skipped", () => {
-    const pricing =
-      "Internal pricing: the pilot costs forty thousand dollars, fixed for six weeks, two engineers included.";
-    const guard = new LeakGuard({ note: "a short note", pricing, empty: "" }, { short: "skip" });
-    expect(guard.skipped).toEqual(["note", "empty"]);
-    expect(new LeakGuard({ pricing }).skipped).toEqual([]);
-  });
 
   test("a link with no usable host is listed by its scheme, or as no host", () => {
     const stream = new LinkStream(["acme.example"]);
@@ -303,38 +331,6 @@ describe("isGrounded", () => {
 
   test("a magnitude the locale does not have is refused", () => {
     expect(() => isGrounded("2", [], { magnitude: "zz" })).toThrow(/not a magnitude/);
-  });
-});
-
-describe("review fixes, second round", () => {
-  test("a plan name is held until what follows it says whether it is a price", () => {
-    const stream = new AmountStream([]);
-    expect(stream.feed("Your 401k")).toBe("Your ");
-    expect(() => stream.feed(" dollars a year")).toThrow("amount: 401k dollars");
-    expect(stream.text).toBe("Your ");
-    const quiet = new AmountStream([]);
-    const shown = ["Ask your 401k", " provider about what happens next, then call."].map((piece) => quiet.feed(piece));
-    expect(shown.join("")).toBe("Ask your 401k provider about what happens next, then call.");
-    expect(quiet.finish()).toBe("");
-  });
-
-  test("a number before a plan name is not its thousands unless a currency leads it", () => {
-    expect(unsupportedAmounts("Pay 12 401k plans, the fee is 5 USD.", [])).toEqual(["5 USD"]);
-    expect(unsupportedAmounts("The fee is $12 401k plans.", [])).toEqual(["$12 401k", "401k"]);
-    expect(unsupportedAmounts("fee $1 457 plan", [])).toEqual(["$1 457"]);
-  });
-
-  test("a check that returns an empty string found nothing", () => {
-    const stream = new CheckStream(() => "");
-    expect(stream.feed("fine")).toBe("fine");
-    expect(stream.finish()).toBe("");
-  });
-
-  test("a hold that returns undefined, or something that is not a number, holds nothing", () => {
-    const none = new CheckStream(() => [], { hold: () => undefined });
-    expect(none.feed("abc")).toBe("abc");
-    expect(new CheckStream(() => [], { hold: () => Number.NaN }).feed("abc")).toBe("abc");
-    expect(new CheckStream(() => {}, { hold: () => {} }).feed("abc")).toBe("abc");
   });
 
   test("an empty magnitude means none", () => {
