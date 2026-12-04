@@ -1,12 +1,16 @@
+from dataclasses import replace
+
 import pytest
 
 from llm_stream_guards import (
+    ENGLISH,
     AmountStream,
     Blocked,
     Chain,
     CheckStream,
     LinkStream,
     amount_hold_start,
+    is_grounded,
     numbers_in,
     unsupported_amounts,
 )
@@ -137,10 +141,6 @@ def test_a_retirement_plan_is_not_a_figure(text: str) -> None:
 
 
 def test_a_plan_name_hides_only_itself_and_a_locale_can_name_more_that_is_never_a_figure() -> None:
-    from dataclasses import replace
-
-    from llm_stream_guards import ENGLISH
-
     assert unsupported_amounts("Your 401(k) match is 5000 euros.", set()) == ["5000 euros"]
     assert unsupported_amounts("A 4010k plan and $500.", set()) == ["$500"]
     assert unsupported_amounts("Our 24k gold plan costs less.", set()) == ["24k"]
@@ -183,8 +183,6 @@ def test_a_hold_that_finds_nothing_or_overshoots_is_clamped() -> None:
 
 
 def test_a_figure_of_your_own_is_compared_with_the_same_keys_the_prices_use() -> None:
-    from llm_stream_guards import is_grounded
-
     for source in ("We have 2,000 clients", "We have 2k clients"):
         grounded = numbers_in(source)
         assert is_grounded("2", grounded, magnitude="k")
@@ -196,8 +194,6 @@ def test_a_figure_of_your_own_is_compared_with_the_same_keys_the_prices_use() ->
 
 
 def test_a_magnitude_the_locale_does_not_have_is_refused() -> None:
-    from llm_stream_guards import is_grounded
-
     with pytest.raises(ValueError, match="not a magnitude"):
         is_grounded("2", set(), magnitude="zz")
 
@@ -225,6 +221,4 @@ def test_a_check_that_returns_an_empty_string_found_nothing() -> None:
 
 
 def test_an_empty_magnitude_means_none() -> None:
-    from llm_stream_guards import is_grounded
-
     assert is_grounded("2", {"2"}, magnitude="") and not is_grounded("2", {"2000"}, magnitude="")

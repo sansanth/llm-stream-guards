@@ -74,7 +74,7 @@ function hostOf(url: string): string | null {
   const stripped = stripLeadingControls(strip(url));
   const head = stripped.split(DESTINATION_HEAD, 1)[0] as string;
   if (search(DISGUISED_HEAD, head) !== null) return "";
-  // A character reference in the host can hide the "/", "?" or "#" that ends it: "https://evil.example&sol;@acme.com".
+  // A character reference in a host can hide the "/", "?" or "#" ending it: "https://evil.example&sol;@acme.example".
   if (stripped.startsWith("//", head.length)) {
     const authority = stripped.slice(head.length + 2).split(DESTINATION_HEAD, 1)[0] as string;
     if (search(CHARACTER_REFERENCE, authority) !== null) return "";

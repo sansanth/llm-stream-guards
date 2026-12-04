@@ -252,6 +252,15 @@ describe("LeakGuard short", () => {
     expect(guard.skipped).toEqual(["note", "empty"]);
     expect(new LeakGuard({ pricing }).skipped).toEqual([]);
   });
+
+  test("allowed phrases that take every run out of a text are refused or skipped", () => {
+    const prompt = "one two three four five six seven eight nine ten";
+    const allowed = ["four five six seven eight"];
+    expect(() => new LeakGuard({ p: prompt }, { words: 8, allowed })).toThrow(/no run of 8 words is left/);
+    const guard = new LeakGuard({ p: prompt }, { words: 8, allowed, short: "skip" });
+    expect(guard.skipped).toEqual(["p"]);
+    expect(guard.leaked(prompt)).toBe(false);
+  });
 });
 
 describe("what a LinkStream took out", () => {
@@ -336,5 +345,11 @@ describe("isGrounded", () => {
   test("an empty magnitude means none", () => {
     expect(isGrounded("2", ["2"], { magnitude: "" })).toBe(true);
     expect(isGrounded("2", ["2000"], { magnitude: "" })).toBe(false);
+  });
+
+  test("takes a set as it is", () => {
+    const grounded = new Set(["2000", "2k"]);
+    expect(isGrounded("2", grounded, { magnitude: "k" })).toBe(true);
+    expect(isGrounded("2", grounded)).toBe(false);
   });
 });

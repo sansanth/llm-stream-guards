@@ -114,11 +114,6 @@ export function fold(text: string, gap = "", { confusables = true }: { confusabl
   return out;
 }
 
-/** Where the character of `text` that starts at `index` ends. */
-function charEnd(text: string, index: number): number {
-  return index + ((text.codePointAt(index) as number) > 0xffff ? 2 : 1);
-}
-
 /** Where an index into a revealed text falls in the text it came from: the start of the character it is part of. */
 export function toSource(offsets: readonly number[], revealedLength: number, sourceLength: number, index: number) {
   return index < revealedLength ? (offsets[index] as number) : sourceLength;
@@ -139,7 +134,7 @@ export function subRevealed(
   pattern.lastIndex = 0;
   for (const match of shown.matchAll(pattern) as IterableIterator<RegExpExecArray>) {
     const start = offsets[match.index] as number;
-    const end = charEnd(text, offsets[match.index + match[0].length - 1] as number);
+    const end = step(text, offsets[match.index + match[0].length - 1] as number, 1);
     out += text.slice(last, start) + replace(match, text.slice(start, end));
     last = end;
   }

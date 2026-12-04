@@ -100,7 +100,6 @@ export class TagStream implements StreamGuard {
           throw this.#unclosed();
         }
         this.#pending = prefix;
-        i = buffer.length;
         break;
       }
       const char = buffer[i] as string;
@@ -123,13 +122,9 @@ export class TagStream implements StreamGuard {
         const prefix = this.#openers.some((tag) => tag.startsWith(rest.toLowerCase()));
         if (prefix && !final) {
           this.#pending = rest;
-          i = buffer.length;
           break;
         }
-        if (prefix && truncated) {
-          i = buffer.length;
-          break;
-        }
+        if (prefix && truncated) break;
       }
       out += char;
       i++;

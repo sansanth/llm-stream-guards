@@ -6,7 +6,6 @@ import {
   CodeStream,
   containsCodeDeliverable,
   guardTransform,
-  isGrounded,
   LeakGuard,
   LeakStream,
   LinkStream,
@@ -45,6 +44,15 @@ describe("CitationStream", () => {
     expect(run(stream, ["Cited [٣] here."])).toBe("Cited here.");
     expect(stream.cited).toEqual([3]);
   });
+
+  test("a marker in inline code is code, and stays", () => {
+    const stream = new CitationStream(5);
+    expect(run(stream, ["Use `items[0]` and nums[1] here, ``a[2]`` and [3]"])).toBe(
+      "Use `items[0]` and nums here, ``a[2]`` and",
+    );
+    expect(stream.cited).toEqual([1, 3]);
+    expect(run(new CitationStream(5), ["`a[1]\nb [2]"])).toBe("`a[1]\nb");
+  });
 });
 
 describe("TagStream", () => {
@@ -68,32 +76,7 @@ describe("TagStream", () => {
     expect((blocked as Blocked).found).toEqual(["plan"]);
     expect(() => stream.feed("more")).toThrow(blocked as Blocked);
   });
-});
 
-describe("a cut-off reply", () => {
-  test("drops everything the chain still held", () => {
-    const chain = new Chain(
-      new TagStream(["think"]),
-      new CitationStream(2),
-      new LinkStream(["xminds.com"]),
-      new CodeStream(),
-      new LeakStream(new LeakGuard({ p: "one two three four five six" }, { words: 4 })),
-    );
-    expect(run(chain, ["<think>x</think>Read [1] at https://xminds.com/serv"], true)).toBe("Read at");
-    expect(chain.text).toBe("Read at");
-    const whole = new Chain(new CitationStream(2), new LinkStream(["xminds.com"]));
-    expect(run(whole, ["Read [1] at https://xminds.com/serv"])).toBe("Read at https://xminds.com/serv");
-  });
-});
-
-describe("tidyCutOff", () => {
-  test("leaves a whole reply alone", () => {
-    const reply = "Here is the plan.\n\n- one\n- two.";
-    expect(tidyCutOff(reply)).toBe(reply);
-  });
-});
-
-describe("edge cases across the guards", () => {
   test("a reply cut off inside a block drops it, whatever the limit, unless the block was already past it", () => {
     expect(run(new TagStream(["think"], { maxChars: 500 }), ["ok <think>abc"], true)).toBe("ok ");
     expect(() => run(new TagStream(["think"], { maxChars: 500 }), ["ok <think>abc"])).toThrow("unclosed: think");
@@ -106,38 +89,28 @@ describe("edge cases across the guards", () => {
       "a\u0130 b \u0130\u0130",
     );
   });
+});
 
-  test("a marker in inline code is code, and stays", () => {
-    const stream = new CitationStream(5);
-    expect(run(stream, ["Use `items[0]` and nums[1] here, ``a[2]`` and [3]"])).toBe(
-      "Use `items[0]` and nums here, ``a[2]`` and",
+describe("a cut-off reply", () => {
+  test("drops everything the chain still held", () => {
+    const chain = new Chain(
+      new TagStream(["think"]),
+      new CitationStream(2),
+      new LinkStream(["acme.example"]),
+      new CodeStream(),
+      new LeakStream(new LeakGuard({ p: "one two three four five six" }, { words: 4 })),
     );
-    expect(stream.cited).toEqual([1, 3]);
-    expect(run(new CitationStream(5), ["`a[1]\nb [2]"])).toBe("`a[1]\nb");
-  });
-
-  test("allowed phrases that take every run out of a text are refused or skipped", () => {
-    const prompt = "one two three four five six seven eight nine ten";
-    const allowed = ["four five six seven eight"];
-    expect(() => new LeakGuard({ p: prompt }, { words: 8, allowed })).toThrow(/no run of 8 words is left/);
-    const guard = new LeakGuard({ p: prompt }, { words: 8, allowed, short: "skip" });
-    expect(guard.skipped).toEqual(["p"]);
-    expect(guard.leaked(prompt)).toBe(false);
-  });
-
-  test("an open code fence is closed as a fence, and a lone number or an abbreviation is not cut", () => {
-    expect(tidyCutOff("Steps:\n```python\nprint(1)\n")).toBe("Steps:\n```python\nprint(1)\n```");
-    expect(tidyCutOff("The answer is:\n42.")).toBe("The answer is:\n42.");
-    expect(tidyCutOff("Contact Dr. Smith who said that the")).toBe("Contact Dr. Smith who said that the");
-    expect(tidyCutOff("Intro.\n1. \n2.")).toBe("Intro.");
-    expect(tidyCutOff("Steps.\n1.")).toBe("Steps.");
+    expect(run(chain, ["<think>x</think>Read [1] at https://acme.example/serv"], true)).toBe("Read at");
+    expect(chain.text).toBe("Read at");
+    const whole = new Chain(new CitationStream(2), new LinkStream(["acme.example"]));
+    expect(run(whole, ["Read [1] at https://acme.example/serv"])).toBe("Read at https://acme.example/serv");
   });
 
   test("guardTransform can say the stream was cut off", async () => {
     const source = (): ReadableStream<string> =>
       new ReadableStream({
         start(controller) {
-          controller.enqueue("See https://xminds.com/serv");
+          controller.enqueue("See https://acme.example/serv");
           controller.close();
         },
       });
@@ -146,14 +119,14 @@ describe("edge cases across the guards", () => {
       for await (const piece of stream) all += piece;
       return all;
     };
-    expect(await collect(source().pipeThrough(guardTransform(new LinkStream(["xminds.com"]))))).toBe(
-      "See https://xminds.com/serv",
+    expect(await collect(source().pipeThrough(guardTransform(new LinkStream(["acme.example"]))))).toBe(
+      "See https://acme.example/serv",
     );
     expect(
-      await collect(source().pipeThrough(guardTransform(new LinkStream(["xminds.com"]), { truncated: true }))),
+      await collect(source().pipeThrough(guardTransform(new LinkStream(["acme.example"]), { truncated: true }))),
     ).toBe("See");
     let cutOff = false;
-    const late = source().pipeThrough(guardTransform(new LinkStream(["xminds.com"]), { truncated: () => cutOff }));
+    const late = source().pipeThrough(guardTransform(new LinkStream(["acme.example"]), { truncated: () => cutOff }));
     cutOff = true;
     expect(await collect(late)).toBe("See");
   });
@@ -163,11 +136,20 @@ describe("edge cases across the guards", () => {
     expect(run(new LinkStream([], { emails: [] }), ["hello world "], true)).toBe("hello world ");
     expect(run(new LinkStream([], { phones: [] }), ["Call +44 7700 900123"], true)).toBe("Call ");
   });
+});
 
-  test("isGrounded takes a set as it is", () => {
-    const grounded = new Set(["2000", "2k"]);
-    expect(isGrounded("2", grounded, { magnitude: "k" })).toBe(true);
-    expect(isGrounded("2", grounded)).toBe(false);
+describe("tidyCutOff", () => {
+  test("leaves a whole reply alone", () => {
+    const reply = "Here is the plan.\n\n- one\n- two.";
+    expect(tidyCutOff(reply)).toBe(reply);
+  });
+
+  test("an open code fence is closed as a fence, and a lone number or an abbreviation is not cut", () => {
+    expect(tidyCutOff("Steps:\n```python\nprint(1)\n")).toBe("Steps:\n```python\nprint(1)\n```");
+    expect(tidyCutOff("The answer is:\n42.")).toBe("The answer is:\n42.");
+    expect(tidyCutOff("Contact Dr. Smith who said that the")).toBe("Contact Dr. Smith who said that the");
+    expect(tidyCutOff("Intro.\n1. \n2.")).toBe("Intro.");
+    expect(tidyCutOff("Steps.\n1.")).toBe("Steps.");
   });
 });
 
